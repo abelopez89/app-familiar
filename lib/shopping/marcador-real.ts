@@ -85,7 +85,21 @@ export const MARCADOR_REAL_FUENTE = String.raw`
   // GetSearchSuggestion (el autocompletado del buscador) da nombre y código;
   // GetProductsBySKU completa unidad, precio y marca de esos códigos.
   var CONSULTA_SUGERIR = "query GetSearchSuggestion($getSearchSuggestionInput: GetSearchSuggestionInput!) { getSearchSuggestion(getSearchSuggestionInput: $getSearchSuggestionInput) { name sku isActive isAvailable } }";
-  var CONSULTA_POR_CODIGO = "query GetProductsBySKU($getProductsBySkuInput: GetProductsBySKUInput!) { getProductsBySKU(getProductsBySKUInput: $getProductsBySkuInput) { name sku unit price brand isAvailable } }";
+  var CONSULTA_POR_CODIGO = "query GetProductsBySKU($getProductsBySkuInput: GetProductsBySKUInput!) { getProductsBySKU(getProductsBySKUInput: $getProductsBySkuInput) { name sku unit price brand isAvailable minQty maxQty clickMultiplier } }";
+  function detallesPorCodigo(codigos) {
+    var porCodigo = {};
+    var tandas = [];
+    for (var i = 0; i < codigos.length; i += 40) tandas.push(codigos.slice(i, i + 40));
+    return tandas.reduce(function (cadena, tanda) {
+      return cadena.then(function () {
+        return gql("GetProductsBySKU", CONSULTA_POR_CODIGO, {
+          getProductsBySkuInput: { clientId: CLIENTE, skus: tanda, storeReference: sesion.sucursal }
+        }).then(function (d) {
+          ((d && d.getProductsBySKU) || []).forEach(function (p) { if (p && p.sku) porCodigo[String(p.sku)] = p; });
+        });
+      });
+    }, Promise.resolve()).then(function () { return porCodigo; });
+  }
   function buscar(texto) {
     return gql("GetSearchSuggestion", CONSULTA_SUGERIR, {
       getSearchSuggestionInput: { clientId: CLIENTE, partialQuery: texto, storeReference: sesion.sucursal }
@@ -106,11 +120,26 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     });
   }
 
-  var CONSULTA_AGREGAR = "mutation AddProductsToEcommerceCart($addProductsToCartInput: AddProductsToCartInput!) { addProductsToEcommerceCart(addProductsToCartInput: $addProductsToCartInput) { cart { id products { reference name unitQuantity unit } } confirmationStatuses { reference validationIssues { reason productId type } } } }";
-  function agregar(productos) {
-    return gql("AddProductsToEcommerceCart", CONSULTA_AGREGAR, {
-      addProductsToCartInput: { cartId: sesion.carrito, products: productos }
-    }).then(function (d) { return d && d.addProductsToEcommerceCart; });
+  // De a un producto, con la misma consulta que usa el botón "Agregar" de la página:
+  // si Real rechaza uno (cantidad, stock), los demás entran igual.
+  var CONSULTA_AGREGAR = "mutation AddProductToEcommerceCart($addProductToCartInput: AddProductToCartInput!) { addProductToEcommerceCart(addProductToCartInput: $addProductToCartInput) { id } }";
+  function agregarUno(a) {
+    return gql("AddProductToEcommerceCart", CONSULTA_AGREGAR, {
+      addProductToCartInput: { cartId: sesion.carrito, reference: String(a.reference), unit: a.unit, unitQuantity: a.unitQuantity }
+    });
+  }
+
+  // La cantidad que Real acepta: múltiplo del paso del producto, entre su mínimo y su máximo.
+  function ajustar(cantidad, prod) {
+    var q = cantidad;
+    var paso = Number(prod.clickMultiplier) || 0;
+    if (paso > 0) q = Math.ceil(q / paso - 1e-9) * paso;
+    var min = Number(prod.minQty) || 0;
+    var max = Number(prod.maxQty) || 0;
+    if (min > 0 && q < min) q = min;
+    if (max > 0 && q > max) q = max;
+    q = Math.round(q * 1000) / 1000;
+    return { cantidad: q, cambio: Math.abs(q - cantidad) > 1e-9 };
   }
 
   // Cantidad de la lista en la unidad del producto de Real. "revisar" si no se puede convertir sola.
@@ -281,17 +310,38 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     });
     if (!aAgregar.length) { pedirLista(); return; }
 
-    mostrar([el("h2", { texto: "Agregando " + cuantos(aAgregar.length) + "…" })]);
-    agregar(aAgregar.map(function (a) { return { reference: String(a.reference), unit: a.unit, unitQuantity: a.unitQuantity }; }))
-      .then(function (res) {
-        var problemas = [];
-        ((res && res.confirmationStatuses) || []).forEach(function (s) {
-          (s.validationIssues || []).forEach(function (v) {
-            var a = aAgregar.filter(function (x) { return String(x.reference) === String(s.reference); })[0];
-            problemas.push((a ? a.nombre : s.reference) + ": " + (v.reason || v.type));
+    var titulo = el("h2", { texto: "Revisando " + cuantos(aAgregar.length) + "…" });
+    mostrar([titulo]);
+    var problemas = [];
+    var agregados = 0;
+    detallesPorCodigo(aAgregar.map(function (a) { return String(a.reference); }))
+      .then(function (detalles) {
+        return aAgregar.reduce(function (cadena, a, i) {
+          return cadena.then(function () {
+            titulo.textContent = "Agregando " + (i + 1) + " de " + aAgregar.length + "…";
+            var prod = detalles[String(a.reference)];
+            if (!prod || prod.isAvailable === false) {
+              problemas.push(a.nombre + ": ya no está disponible en tu sucursal");
+              return;
+            }
+            if (prod.unit) a.unit = prod.unit;
+            var aj = ajustar(a.unitQuantity, prod);
+            if (aj.cambio) revisar.push(a.nombre + " (" + a.unitQuantity + " → " + aj.cantidad + " " + a.unit + ", como lo vende Real)");
+            a.unitQuantity = aj.cantidad;
+            return agregarUno(a).then(function () { agregados++; }, function (e) {
+              problemas.push(a.nombre + ": " + e.message);
+            });
           });
-        });
-        terminar(datos, aAgregar.length - problemas.length, problemas, revisar, salteados, guardar);
+        }, Promise.resolve());
+      })
+      .then(function () {
+        if (!agregados && problemas.length) {
+          mostrar([el("h2", { texto: "No se pudo agregar nada" }),
+            el("p", { "class": "e", texto: problemas.slice(0, 5).join(" · ") }),
+            el("p", { "class": "m", texto: "Si dice que la sesión venció, recargá la página de Real y volvé a tocar el marcador. Si sigue, agregá un producto a mano en Real y probá de nuevo." })]);
+          return;
+        }
+        terminar(datos, agregados, problemas, revisar, salteados, guardar);
       })
       .catch(function (e) {
         mostrar([el("h2", { texto: "No se pudo agregar" }), el("p", { "class": "e", texto: e.message }),
