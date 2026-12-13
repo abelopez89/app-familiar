@@ -8,10 +8,9 @@
  * 1. Pide pegar lo que copió "Copiar para Real" en la app (`ListaParaReal`
  *    de `lib/shopping/real.ts`).
  * 2. Lee de la propia página lo mismo que usa la página para hablar con su
- *    API: el token de la sesión (`_IL-token`), el cliente, la dirección y
- *    el tipo de entrega (`customer`, `selectedAddress`, `selectedOpsModel`,
- *    para pedir el carrito de la cuenta con `GetActiveOrCreateEcommerceCart`),
- *    la sucursal (`_IL-storeReference` / `selectedStore.reference`) y la `dpl-api-key`
+ *    API: el token de la sesión (`_IL-token`), el carrito guardado en
+ *    `cartId` (o, si no hay, el que devuelve `GetActiveOrCreateEcommerceCart`
+ *    con la dirección y el tipo de entrega), la sucursal (`_IL-storeReference` / `selectedStore.reference`) y la `dpl-api-key`
  *    pública que viene en el HTML.
  * 3. Los productos con producto de Real ya elegido van directo; para los
  *    demás busca en la sucursal y muestra opciones para elegir o saltear.
@@ -78,31 +77,21 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     var s = objeto("selectedStore");
     return s && s.reference ? String(s.reference) : null;
   }
-  // El token de la sesión es un JWT que trae el número de cliente ("id").
-  function clienteDelToken(token) {
-    try {
-      var p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-      var datos = JSON.parse(decodeURIComponent(escape(atob(p + "===".slice((p.length + 3) % 4)))));
-      return datos && datos.id ? String(datos.id) : null;
-    } catch (e) { return null; }
-  }
   function claveApi() {
     var m = document.documentElement.innerHTML.match(/dplApiKey\\*"\s*:\s*\\*"([0-9a-fA-F-]{36})/);
     return m ? m[1] : null;
   }
 
   var token = texto("token");
-  var cliente = objeto("customer");
   var direccion = objeto("selectedAddress");
   var entrega = objeto("selectedOpsModel");
 
-  // _IL-cartId es el carrito de INVITADO: con la sesión iniciada, Real rechaza (422)
-  // agregar ahí. El de la cuenta lo pide la página con GetActiveOrCreateEcommerceCart.
+  // El carrito que usa la página es el guardado en "cartId" (desenvuelto): en la cuarta
+  // prueba real, el botón "Agregar" de la página mandó ese mismo id con la sesión iniciada.
   var sesion = {
     token: token,
     carrito: null,
-    carritoInvitado: texto("cartId"),
-    cliente: cliente && cliente.id ? String(cliente.id) : (token ? clienteDelToken(token) : null),
+    carritoGuardado: texto("cartId"),
     direccion: direccion && direccion.id ? String(direccion.id) : null,
     entrega: (entrega && entrega.opsModel) || "DELIVERY",
     sucursal: sucursal(),
@@ -171,12 +160,12 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     });
   }
 
-  // El carrito activo de la cuenta, con los mismos datos que usa la página al cargar
-  // (sucursal, entrega, dirección y cliente). Sin cliente, el de invitado.
   var CONSULTA_CARRITO = "mutation GetActiveOrCreateEcommerceCart($createCartInput: CreateEcommerceCartInput!) { getActiveOrCreateEcommerceCart(createCartInput: $createCartInput) { id } }";
+  // Solo si no hay uno guardado se le pide a Real, como la página al cargar. El cliente sale
+  // del token: CreateEcommerceCartInput no tiene "customer" (Real respondió BAD_USER_INPUT).
   function obtenerCarrito() {
-    if (!sesion.cliente) return Promise.resolve(sesion.carritoInvitado);
-    var datos = { storeReference: sesion.sucursal, operationalModel: sesion.entrega, customer: sesion.cliente };
+    if (sesion.carritoGuardado) return Promise.resolve(sesion.carritoGuardado);
+    var datos = { storeReference: sesion.sucursal, operationalModel: sesion.entrega };
     if (sesion.direccion) datos.addressId = sesion.direccion;
     return gql("GetActiveOrCreateEcommerceCart", CONSULTA_CARRITO, { createCartInput: datos }).then(function (d) {
       return d && d.getActiveOrCreateEcommerceCart && d.getActiveOrCreateEcommerceCart.id;
@@ -272,7 +261,6 @@ export const MARCADOR_REAL_FUENTE = String.raw`
   function pedirLista() {
     var faltan = [];
     if (!sesion.token) faltan.push("tu sesión (iniciá sesión en Real)");
-    if (!sesion.cliente && !sesion.carritoInvitado) faltan.push("tu cuenta (iniciá sesión en Real)");
     if (!sesion.sucursal) faltan.push("la sucursal (elegí sucursal o dirección en Real)");
     if (!sesion.clave) faltan.push("la clave de la página (recargá la página de Real)");
     if (faltan.length) {
