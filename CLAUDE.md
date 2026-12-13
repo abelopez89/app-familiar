@@ -2282,7 +2282,9 @@ global, subir varios, vista semana: etapa 2).
     sesión de la persona en la web del súper, y Salemma responde 403 a
     los pedidos desde servidores (mismo criterio que GNB: no se esquiva).
     Si una tienda cambia la URL de búsqueda, se cambia ahí.
-    **Carrito de Real (en dos PRs, a pedido del usuario).** Real está
+    **Carrito de Real (en dos PRs, a pedido del usuario; verificado por
+    el usuario en producción después de cuatro rondas de ajustes con
+    pruebas reales, PRs #90–#93).** Real está
     hecho sobre Instaleap (`nextgentheadless.instaleap.io/api/v3`,
     GraphQL, cliente `CADENA_REAL`); el carrito es de la cuenta
     (`LOGGED_CART`) y está atado a una sucursal. Un marcador del
