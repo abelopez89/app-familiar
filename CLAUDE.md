@@ -2317,20 +2317,18 @@ global, subir varios, vista semana: etapa 2).
     (`instalar-marcador.tsx` asigna el `href` a mano después de montar:
     React bloquea los `javascript:`). Dentro de Real lee `_IL-token`,
     `_IL-storeReference` (o `selectedStore.reference`), la `dplApiKey`
-    del HTML y `customer`, `selectedAddress` y `selectedOpsModel`
-    (localStorage o cookie `_IL-…`). **El carrito es el de la cuenta**,
-    que se pide con **`GetActiveOrCreateEcommerceCart`** (sucursal,
-    entrega, dirección y cliente: lo mismo que hace la página al cargar):
-    `_IL-cartId` es el carrito de **invitado**, y agregar ahí con la sesión
-    iniciada da 422 en todos los productos (pasó en la segunda prueba real;
-    sin cliente se usa el de invitado). **Real guarda varios valores
-    "envueltos"** (`{"value": …, "expiration": …}`, a veces como JSON dentro
-    de otro texto): todo lo que lee el marcador pasa por `desenvolver`. Sin
-    eso el `cartId` viajaba como ese JSON entero y el cliente no se
-    encontraba (tercera prueba real, 422 en todo); si no hay `customer`
-    guardado, el número de cliente sale del JWT de la sesión (`id`). Los
-    errores muestran también `extensions` de la respuesta de Real; busca con **`GetSearchSuggestion`** (el
-    autocompletado: nombre y código, por `storeReference`) y completa
+    del HTML. **El carrito es el guardado en `cartId`, desenvuelto**: el
+    botón "Agregar" de la página manda ese mismo id con la sesión iniciada
+    (cuarta prueba real). Solo si no hay uno guardado se pide con
+    **`GetActiveOrCreateEcommerceCart`** (sucursal, entrega y dirección de
+    `selectedOpsModel`/`selectedAddress`; **sin `customer`**: ese input no
+    lo tiene y Real responde `BAD_USER_INPUT`). **Real guarda varios
+    valores "envueltos"** (`{"value": …, "expiration": …}`, a veces como
+    JSON dentro de otro texto): todo lo que lee el marcador pasa por
+    `desenvolver`. Sin eso el `cartId` viajaba como ese JSON entero y Real
+    respondía 422 a todo. Los errores muestran también `extensions` de la
+    respuesta de Real, para diagnosticar sin capturar la pestaña Red.
+    Busca con **`GetSearchSuggestion`** (el autocompletado: nombre y código, por `storeReference`) y completa
     unidad y precio con **`GetProductsBySKU`**, de a un producto por vez.
     Al agregar vuelve a pedir `GetProductsBySKU` de todo lo elegido
     (disponibilidad, `minQty`, `maxQty`, `clickMultiplier`), ajusta la
