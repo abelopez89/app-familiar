@@ -809,6 +809,12 @@ Tres clientes separados, no los mezcles:
    lista vieja desde la caché del router. El formulario de agregar usa
    `onSubmit`, no `<form action>`: dentro de una acción de formulario
    React no pinta los cambios de estado hasta que termina el await.
+   **La unidad también se edita en la lista** (`updateItemUnit`, a
+   pedido del usuario: pasar "1 un" de pera a "0.8 kg" para el carrito de
+   Real sin borrar y volver a agregar), con el mismo patrón que la
+   cantidad: campo no controlado que confirma en `onBlur`, optimista, sin
+   revalidar, y vuelve a la anterior si queda vacía o falla. Solo cambia
+   la lista, no la plantilla (regla 1).
 
 9. **"Ocultar marcados" en el modo supermercado** (pedido del usuario):
    al marcar, un producto solo baja al fondo de su categoría, y con

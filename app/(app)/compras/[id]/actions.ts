@@ -69,6 +69,26 @@ export async function updateItemQuantity(itemId: string, quantity: number): Prom
   return { success: true };
 }
 
+/**
+ * Cambia la unidad de un producto de la lista ("un" → "kg"), para cargar
+ * por peso lo que se compra por peso sin borrarlo y volver a agregarlo.
+ * Solo la lista: la plantilla no cambia (snapshot, regla 1 de la Fase 1).
+ */
+export async function updateItemUnit(itemId: string, unit: string): Promise<ActionResult> {
+  const value = unit.trim();
+  if (!value) return { error: "La unidad no puede quedar vacía." };
+  if (value.length > 20) return { error: "La unidad es demasiado larga." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("shopping_list_items")
+    .update({ unit: value })
+    .eq("id", itemId);
+
+  if (error) return { error: "No se pudo actualizar la unidad." };
+  return { success: true };
+}
+
 export async function deleteListItem(itemId: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.from("shopping_list_items").delete().eq("id", itemId);
