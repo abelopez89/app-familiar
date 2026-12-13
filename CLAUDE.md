@@ -2313,9 +2313,15 @@ global, subir varios, vista semana: etapa 2).
     `_IL-cartId`, `_IL-storeReference` (o `selectedStore.reference`) y la
     `dplApiKey` del HTML; busca con **`GetSearchSuggestion`** (el
     autocompletado: nombre y código, por `storeReference`) y completa
-    unidad y precio con **`GetProductsBySKU`**, de a un producto por vez;
-    agrega todo con **`AddProductsToEcommerceCart`** en un solo pedido y
-    muestra los `validationIssues`. Convierte la cantidad de la lista a la
+    unidad y precio con **`GetProductsBySKU`**, de a un producto por vez.
+    Al agregar vuelve a pedir `GetProductsBySKU` de todo lo elegido
+    (disponibilidad, `minQty`, `maxQty`, `clickMultiplier`), ajusta la
+    cantidad a eso y agrega **de a un producto** con
+    **`AddProductToEcommerceCart`** (la del botón "Agregar" de la página):
+    la primera versión mandaba todo junto con `AddProductsToEcommerceCart`
+    y Real respondió 422 a la lista entera en la primera prueba real; de a
+    uno, lo que Real rechaza queda en "No entraron" con su error y lo demás
+    entra igual. Convierte la cantidad de la lista a la
     unidad de Real (gramos → Kg; "un" → unidades enteras) y marca "revisar"
     lo que no puede convertir solo. Panel en shadow DOM para que el CSS de
     Real no lo toque. Si Real cambia esas consultas, el marcador deja de
