@@ -2323,7 +2323,13 @@ global, subir varios, vista semana: etapa 2).
     entrega, dirección y cliente: lo mismo que hace la página al cargar):
     `_IL-cartId` es el carrito de **invitado**, y agregar ahí con la sesión
     iniciada da 422 en todos los productos (pasó en la segunda prueba real;
-    sin cliente se usa el de invitado); busca con **`GetSearchSuggestion`** (el
+    sin cliente se usa el de invitado). **Real guarda varios valores
+    "envueltos"** (`{"value": …, "expiration": …}`, a veces como JSON dentro
+    de otro texto): todo lo que lee el marcador pasa por `desenvolver`. Sin
+    eso el `cartId` viajaba como ese JSON entero y el cliente no se
+    encontraba (tercera prueba real, 422 en todo); si no hay `customer`
+    guardado, el número de cliente sale del JWT de la sesión (`id`). Los
+    errores muestran también `extensions` de la respuesta de Real; busca con **`GetSearchSuggestion`** (el
     autocompletado: nombre y código, por `storeReference`) y completa
     unidad y precio con **`GetProductsBySKU`**, de a un producto por vez.
     Al agregar vuelve a pedir `GetProductsBySKU` de todo lo elegido

@@ -44,30 +44,54 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     }
     return null;
   }
-  function guardado(clave) {
-    try {
-      var v = localStorage.getItem(clave);
-      if (v && v.charAt(0) === '"') v = JSON.parse(v);
-      return v;
-    } catch (e) { return null; }
+  // Real guarda varios valores "envueltos" con su vencimiento: {"value": …, "expiration": …},
+  // a veces como texto JSON dentro de otro texto. Sin desenvolver, el cartId viajaba como
+  // ese JSON entero y Real respondía 422 a todo (tercera prueba real).
+  function desenvolver(v) {
+    for (var i = 0; i < 4; i++) {
+      if (typeof v === "string") {
+        var t = v.trim();
+        if (t.charAt(0) !== "{" && t.charAt(0) !== '"') break;
+        try { v = JSON.parse(t); } catch (e) { break; }
+      } else if (v && typeof v === "object" && "value" in v && "expiration" in v) {
+        v = v.value;
+      } else break;
+    }
+    return v;
+  }
+  function crudo(clave) {
+    var v = null;
+    try { v = localStorage.getItem(clave); } catch (e) {}
+    return v || cookie("_IL-" + clave);
+  }
+  function texto(clave) {
+    var v = desenvolver(crudo(clave));
+    return typeof v === "string" || typeof v === "number" ? String(v) : null;
+  }
+  function objeto(clave) {
+    var v = desenvolver(crudo(clave));
+    return v && typeof v === "object" ? v : null;
   }
   function sucursal() {
-    var ref = cookie("_IL-storeReference");
+    var ref = texto("storeReference");
     if (ref) return ref;
-    try { var s = JSON.parse(localStorage.getItem("selectedStore") || "{}"); return s && s.reference ? String(s.reference) : null; }
-    catch (e) { return null; }
+    var s = objeto("selectedStore");
+    return s && s.reference ? String(s.reference) : null;
+  }
+  // El token de la sesión es un JWT que trae el número de cliente ("id").
+  function clienteDelToken(token) {
+    try {
+      var p = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      var datos = JSON.parse(decodeURIComponent(escape(atob(p + "===".slice((p.length + 3) % 4)))));
+      return datos && datos.id ? String(datos.id) : null;
+    } catch (e) { return null; }
   }
   function claveApi() {
     var m = document.documentElement.innerHTML.match(/dplApiKey\\*"\s*:\s*\\*"([0-9a-fA-F-]{36})/);
     return m ? m[1] : null;
   }
 
-  function objeto(clave) {
-    var crudo = null;
-    try { crudo = localStorage.getItem(clave); } catch (e) {}
-    if (!crudo) crudo = cookie("_IL-" + clave);
-    try { var v = JSON.parse(crudo); return v && typeof v === "object" ? v : null; } catch (e) { return null; }
-  }
+  var token = texto("token");
   var cliente = objeto("customer");
   var direccion = objeto("selectedAddress");
   var entrega = objeto("selectedOpsModel");
@@ -75,10 +99,10 @@ export const MARCADOR_REAL_FUENTE = String.raw`
   // _IL-cartId es el carrito de INVITADO: con la sesión iniciada, Real rechaza (422)
   // agregar ahí. El de la cuenta lo pide la página con GetActiveOrCreateEcommerceCart.
   var sesion = {
-    token: cookie("_IL-token") || guardado("token"),
+    token: token,
     carrito: null,
-    carritoInvitado: cookie("_IL-cartId") || guardado("cartId"),
-    cliente: cliente && cliente.id ? String(cliente.id) : null,
+    carritoInvitado: texto("cartId"),
+    cliente: cliente && cliente.id ? String(cliente.id) : (token ? clienteDelToken(token) : null),
     direccion: direccion && direccion.id ? String(direccion.id) : null,
     entrega: (entrega && entrega.opsModel) || "DELIVERY",
     sucursal: sucursal(),
@@ -99,7 +123,11 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     }).then(function (r) {
       return r.json().catch(function () { throw new Error("Real respondió " + r.status); });
     }).then(function (j) {
-      if (j.errors && j.errors.length) throw new Error(j.errors[0].message || "Error de Real");
+      if (j.errors && j.errors.length) {
+        var err = j.errors[0];
+        var detalle = err.extensions ? JSON.stringify(err.extensions).slice(0, 240) : "";
+        throw new Error((err.message || "Error de Real") + (detalle ? " — " + detalle : ""));
+      }
       return j.data;
     });
   }
