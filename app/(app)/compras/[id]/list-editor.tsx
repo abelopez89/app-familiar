@@ -11,9 +11,10 @@ import type {
   ShoppingListItem,
   ShoppingTemplate,
 } from "@/lib/supabase/types";
-import { addLooseItem, deleteListItem, updateItemQuantity } from "./actions";
+import { addLooseItem, deleteListItem, updateItemQuantity, updateItemUnit } from "./actions";
 import { Button } from "@/components/ui/button";
 import { DecimalInput } from "@/components/ui/decimal-input";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Trash2 } from "lucide-react";
 import { AddItemForm } from "./add-item-form";
@@ -117,6 +118,17 @@ export function ListEditor({
     scheduleRefresh();
   }
 
+  async function commitUnit(item: LocalItem, unit: string) {
+    setLocalItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, unit } : i)));
+    const result = await updateItemUnit(item.id, unit);
+    if (result.error) {
+      toast.error(result.error);
+      setLocalItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, unit: item.unit } : i)));
+      return;
+    }
+    scheduleRefresh();
+  }
+
   async function handleDelete(item: LocalItem) {
     const index = localItems.findIndex((i) => i.id === item.id);
     setLocalItems((prev) => prev.filter((i) => i.id !== item.id));
@@ -187,7 +199,27 @@ export function ListEditor({
                       }}
                       className="h-8 w-16 text-center"
                     />
-                    <span className="w-8 text-xs text-muted-foreground">{item.unit}</span>
+                    {/* La unidad también se edita (pedido del usuario: pasar
+                        "1 un" de pera a "0.8 kg" sin borrar y volver a
+                        agregar). Mismo patrón que la cantidad: no controlado
+                        y confirmado en onBlur, con la unidad en el key. */}
+                    <Input
+                      key={`${item.id}:${item.unit}`}
+                      defaultValue={item.unit}
+                      disabled={item.pending}
+                      aria-label={`Unidad de ${item.name}`}
+                      maxLength={20}
+                      onBlur={(e) => {
+                        const value = e.target.value.trim();
+                        if (!value) {
+                          e.target.value = item.unit;
+                          return;
+                        }
+                        if (value === item.unit) return;
+                        commitUnit(item, value);
+                      }}
+                      className="h-8 w-14 px-2 text-center"
+                    />
                     <Button
                       variant="ghost"
                       size="icon"

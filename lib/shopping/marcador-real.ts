@@ -8,7 +8,9 @@
  * 1. Pide pegar lo que copió "Copiar para Real" en la app (`ListaParaReal`
  *    de `lib/shopping/real.ts`).
  * 2. Lee de la propia página lo mismo que usa la página para hablar con su
- *    API: el token de la sesión (`_IL-token`), el carrito (`_IL-cartId`),
+ *    API: el token de la sesión (`_IL-token`), el cliente, la dirección y
+ *    el tipo de entrega (`customer`, `selectedAddress`, `selectedOpsModel`,
+ *    para pedir el carrito de la cuenta con `GetActiveOrCreateEcommerceCart`),
  *    la sucursal (`_IL-storeReference` / `selectedStore.reference`) y la `dpl-api-key`
  *    pública que viene en el HTML.
  * 3. Los productos con producto de Real ya elegido van directo; para los
@@ -60,7 +62,28 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     return m ? m[1] : null;
   }
 
-  var sesion = { token: cookie("_IL-token") || guardado("token"), carrito: cookie("_IL-cartId") || guardado("cartId"), sucursal: sucursal(), clave: claveApi() };
+  function objeto(clave) {
+    var crudo = null;
+    try { crudo = localStorage.getItem(clave); } catch (e) {}
+    if (!crudo) crudo = cookie("_IL-" + clave);
+    try { var v = JSON.parse(crudo); return v && typeof v === "object" ? v : null; } catch (e) { return null; }
+  }
+  var cliente = objeto("customer");
+  var direccion = objeto("selectedAddress");
+  var entrega = objeto("selectedOpsModel");
+
+  // _IL-cartId es el carrito de INVITADO: con la sesión iniciada, Real rechaza (422)
+  // agregar ahí. El de la cuenta lo pide la página con GetActiveOrCreateEcommerceCart.
+  var sesion = {
+    token: cookie("_IL-token") || guardado("token"),
+    carrito: null,
+    carritoInvitado: cookie("_IL-cartId") || guardado("cartId"),
+    cliente: cliente && cliente.id ? String(cliente.id) : null,
+    direccion: direccion && direccion.id ? String(direccion.id) : null,
+    entrega: (entrega && entrega.opsModel) || "DELIVERY",
+    sucursal: sucursal(),
+    clave: claveApi()
+  };
 
   function gql(operacion, consulta, variables) {
     return fetch(API, {
@@ -117,6 +140,18 @@ export const MARCADOR_REAL_FUENTE = String.raw`
         // En el orden del buscador; sin unidad no se puede agregar al carrito.
         return codigos.map(function (c) { return porCodigo[c]; }).filter(function (p) { return p && p.unit && p.isAvailable !== false; });
       });
+    });
+  }
+
+  // El carrito activo de la cuenta, con los mismos datos que usa la página al cargar
+  // (sucursal, entrega, dirección y cliente). Sin cliente, el de invitado.
+  var CONSULTA_CARRITO = "mutation GetActiveOrCreateEcommerceCart($createCartInput: CreateEcommerceCartInput!) { getActiveOrCreateEcommerceCart(createCartInput: $createCartInput) { id } }";
+  function obtenerCarrito() {
+    if (!sesion.cliente) return Promise.resolve(sesion.carritoInvitado);
+    var datos = { storeReference: sesion.sucursal, operationalModel: sesion.entrega, customer: sesion.cliente };
+    if (sesion.direccion) datos.addressId = sesion.direccion;
+    return gql("GetActiveOrCreateEcommerceCart", CONSULTA_CARRITO, { createCartInput: datos }).then(function (d) {
+      return d && d.getActiveOrCreateEcommerceCart && d.getActiveOrCreateEcommerceCart.id;
     });
   }
 
@@ -209,7 +244,7 @@ export const MARCADOR_REAL_FUENTE = String.raw`
   function pedirLista() {
     var faltan = [];
     if (!sesion.token) faltan.push("tu sesión (iniciá sesión en Real)");
-    if (!sesion.carrito) faltan.push("el carrito (agregá cualquier producto a mano una vez)");
+    if (!sesion.cliente && !sesion.carritoInvitado) faltan.push("tu cuenta (iniciá sesión en Real)");
     if (!sesion.sucursal) faltan.push("la sucursal (elegí sucursal o dirección en Real)");
     if (!sesion.clave) faltan.push("la clave de la página (recargá la página de Real)");
     if (faltan.length) {
@@ -314,7 +349,12 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     mostrar([titulo]);
     var problemas = [];
     var agregados = 0;
-    detallesPorCodigo(aAgregar.map(function (a) { return String(a.reference); }))
+    obtenerCarrito()
+      .then(function (id) {
+        if (!id) throw new Error("No encontré el carrito de tu cuenta en Real.");
+        sesion.carrito = id;
+        return detallesPorCodigo(aAgregar.map(function (a) { return String(a.reference); }));
+      })
       .then(function (detalles) {
         return aAgregar.reduce(function (cadena, a, i) {
           return cadena.then(function () {

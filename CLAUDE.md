@@ -809,6 +809,12 @@ Tres clientes separados, no los mezcles:
    lista vieja desde la caché del router. El formulario de agregar usa
    `onSubmit`, no `<form action>`: dentro de una acción de formulario
    React no pinta los cambios de estado hasta que termina el await.
+   **La unidad también se edita en la lista** (`updateItemUnit`, a
+   pedido del usuario: pasar "1 un" de pera a "0.8 kg" para el carrito de
+   Real sin borrar y volver a agregar), con el mismo patrón que la
+   cantidad: campo no controlado que confirma en `onBlur`, optimista, sin
+   revalidar, y vuelve a la anterior si queda vacía o falla. Solo cambia
+   la lista, no la plantilla (regla 1).
 
 9. **"Ocultar marcados" en el modo supermercado** (pedido del usuario):
    al marcar, un producto solo baja al fondo de su categoría, y con
@@ -2310,8 +2316,14 @@ global, subir varios, vista semana: etapa 2).
     línea de código). Se instala desde `/compras/real` arrastrando el link
     (`instalar-marcador.tsx` asigna el `href` a mano después de montar:
     React bloquea los `javascript:`). Dentro de Real lee `_IL-token`,
-    `_IL-cartId`, `_IL-storeReference` (o `selectedStore.reference`) y la
-    `dplApiKey` del HTML; busca con **`GetSearchSuggestion`** (el
+    `_IL-storeReference` (o `selectedStore.reference`), la `dplApiKey`
+    del HTML y `customer`, `selectedAddress` y `selectedOpsModel`
+    (localStorage o cookie `_IL-…`). **El carrito es el de la cuenta**,
+    que se pide con **`GetActiveOrCreateEcommerceCart`** (sucursal,
+    entrega, dirección y cliente: lo mismo que hace la página al cargar):
+    `_IL-cartId` es el carrito de **invitado**, y agregar ahí con la sesión
+    iniciada da 422 en todos los productos (pasó en la segunda prueba real;
+    sin cliente se usa el de invitado); busca con **`GetSearchSuggestion`** (el
     autocompletado: nombre y código, por `storeReference`) y completa
     unidad y precio con **`GetProductsBySKU`**, de a un producto por vez.
     Al agregar vuelve a pedir `GetProductsBySKU` de todo lo elegido
