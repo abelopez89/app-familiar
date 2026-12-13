@@ -9,7 +9,7 @@
  *    de `lib/shopping/real.ts`).
  * 2. Lee de la propia página lo mismo que usa la página para hablar con su
  *    API: el token de la sesión (`_IL-token`), el carrito (`_IL-cartId`),
- *    la sucursal (`_IL-storeId` / `selectedStore`) y la `dpl-api-key`
+ *    la sucursal (`_IL-storeReference` / `selectedStore.reference`) y la `dpl-api-key`
  *    pública que viene en el HTML.
  * 3. Los productos con producto de Real ya elegido van directo; para los
  *    demás busca en la sucursal y muestra opciones para elegir o saltear.
@@ -50,9 +50,9 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     } catch (e) { return null; }
   }
   function sucursal() {
-    var id = cookie("_IL-storeId");
-    if (id) return id;
-    try { var s = JSON.parse(localStorage.getItem("selectedStore") || "{}"); return s && s.id ? String(s.id) : null; }
+    var ref = cookie("_IL-storeReference");
+    if (ref) return ref;
+    try { var s = JSON.parse(localStorage.getItem("selectedStore") || "{}"); return s && s.reference ? String(s.reference) : null; }
     catch (e) { return null; }
   }
   function claveApi() {
@@ -81,12 +81,28 @@ export const MARCADOR_REAL_FUENTE = String.raw`
     });
   }
 
-  // ---- Búsqueda (la misma consulta que usa el buscador de la página) ----
-  var CONSULTA_BUSCAR = "__CONSULTA_BUSCAR__";
+  // ---- Búsqueda: las mismas dos consultas que usa la página ----
+  // GetSearchSuggestion (el autocompletado del buscador) da nombre y código;
+  // GetProductsBySKU completa unidad, precio y marca de esos códigos.
+  var CONSULTA_SUGERIR = "query GetSearchSuggestion($getSearchSuggestionInput: GetSearchSuggestionInput!) { getSearchSuggestion(getSearchSuggestionInput: $getSearchSuggestionInput) { name sku isActive isAvailable } }";
+  var CONSULTA_POR_CODIGO = "query GetProductsBySKU($getProductsBySkuInput: GetProductsBySKUInput!) { getProductsBySKU(getProductsBySKUInput: $getProductsBySkuInput) { name sku unit price brand isAvailable } }";
   function buscar(texto) {
-    return gql("SearchProducts", CONSULTA_BUSCAR, __VARIABLES_BUSCAR__).then(function (d) {
-      var lista = (d && d.searchProducts && d.searchProducts.products) || [];
-      return lista.filter(function (p) { return p && p.sku && p.isAvailable !== false; }).slice(0, 6);
+    return gql("GetSearchSuggestion", CONSULTA_SUGERIR, {
+      getSearchSuggestionInput: { clientId: CLIENTE, partialQuery: texto, storeReference: sesion.sucursal }
+    }).then(function (d) {
+      var sugeridos = ((d && d.getSearchSuggestion) || []).filter(function (p) {
+        return p && p.sku && p.isActive !== false && p.isAvailable !== false;
+      }).slice(0, 6);
+      if (!sugeridos.length) return [];
+      var codigos = sugeridos.map(function (p) { return String(p.sku); });
+      return gql("GetProductsBySKU", CONSULTA_POR_CODIGO, {
+        getProductsBySkuInput: { clientId: CLIENTE, skus: codigos, storeReference: sesion.sucursal }
+      }).then(function (d2) {
+        var porCodigo = {};
+        ((d2 && d2.getProductsBySKU) || []).forEach(function (p) { if (p && p.sku) porCodigo[String(p.sku)] = p; });
+        // En el orden del buscador; sin unidad no se puede agregar al carrito.
+        return codigos.map(function (c) { return porCodigo[c]; }).filter(function (p) { return p && p.unit && p.isAvailable !== false; });
+      });
     });
   }
 
