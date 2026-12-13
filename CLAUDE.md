@@ -2310,8 +2310,14 @@ global, subir varios, vista semana: etapa 2).
     línea de código). Se instala desde `/compras/real` arrastrando el link
     (`instalar-marcador.tsx` asigna el `href` a mano después de montar:
     React bloquea los `javascript:`). Dentro de Real lee `_IL-token`,
-    `_IL-cartId`, `_IL-storeReference` (o `selectedStore.reference`) y la
-    `dplApiKey` del HTML; busca con **`GetSearchSuggestion`** (el
+    `_IL-storeReference` (o `selectedStore.reference`), la `dplApiKey`
+    del HTML y `customer`, `selectedAddress` y `selectedOpsModel`
+    (localStorage o cookie `_IL-…`). **El carrito es el de la cuenta**,
+    que se pide con **`GetActiveOrCreateEcommerceCart`** (sucursal,
+    entrega, dirección y cliente: lo mismo que hace la página al cargar):
+    `_IL-cartId` es el carrito de **invitado**, y agregar ahí con la sesión
+    iniciada da 422 en todos los productos (pasó en la segunda prueba real;
+    sin cliente se usa el de invitado); busca con **`GetSearchSuggestion`** (el
     autocompletado: nombre y código, por `storeReference`) y completa
     unidad y precio con **`GetProductsBySKU`**, de a un producto por vez.
     Al agregar vuelve a pedir `GetProductsBySKU` de todo lo elegido
