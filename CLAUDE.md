@@ -2286,7 +2286,8 @@ global, subir varios, vista semana: etapa 2).
     página) y agrega los productos con la API de Real. **La app nunca le
     habla a Real** ni guarda la sesión: el servidor no hace pedidos a la
     tienda (sería esquivar el bloqueo a servidores, mismo criterio que
-    GNB). PR 1: la migración `017` (`productos_tienda`, qué producto de
+    GNB). Solo escritorio: los marcadores no andan cómodos en el celular.
+    PR 1: la migración `017` (`productos_tienda`, qué producto de
     Real es cada producto de la lista: código, nombre y unidad, con la
     clave = `normalizeProductName`, que se recalcula en el servidor),
     `/compras/real` (ver y quitar; quitar hace que el marcador lo vuelva
@@ -2297,6 +2298,29 @@ global, subir varios, vista semana: etapa 2).
     solo** (cualquiera puede armar ese link), y `guardarProductosReal`
     lo valida entero con Zod (`productosElegidosSchema`). Consultas en
     `lib/shopping/productos-tienda.ts`, filtrando por `family_id`.
+    PR 2: **"Copiar para Real"** en la vista de escritorio de una lista
+    abierta (`copiar-para-real.tsx`) copia los productos sin tildar
+    (`productosParaReal` en `lib/shopping/lista-para-real.ts`: uno por
+    nombre normalizado, con la mayor cantidad, y el producto de Real si ya
+    está elegido) en el formato `ListaParaReal`, con `volver` armado desde
+    `location.origin` (un preview vuelve al preview). **El marcador**
+    (`lib/shopping/marcador-real.ts`) es texto, no se compila: ES2017 sin
+    template literals dentro de un `String.raw`, y `hrefMarcadorReal()`
+    saca las líneas que empiezan con `//` (no poner `//` al final de una
+    línea de código). Se instala desde `/compras/real` arrastrando el link
+    (`instalar-marcador.tsx` asigna el `href` a mano después de montar:
+    React bloquea los `javascript:`). Dentro de Real lee `_IL-token`,
+    `_IL-cartId`, `_IL-storeReference` (o `selectedStore.reference`) y la
+    `dplApiKey` del HTML; busca con **`GetSearchSuggestion`** (el
+    autocompletado: nombre y código, por `storeReference`) y completa
+    unidad y precio con **`GetProductsBySKU`**, de a un producto por vez;
+    agrega todo con **`AddProductsToEcommerceCart`** en un solo pedido y
+    muestra los `validationIssues`. Convierte la cantidad de la lista a la
+    unidad de Real (gramos → Kg; "un" → unidades enteras) y marca "revisar"
+    lo que no puede convertir solo. Panel en shadow DOM para que el CSS de
+    Real no lo toque. Si Real cambia esas consultas, el marcador deja de
+    andar: se ajusta ahí (los nombres de las operaciones salen de la
+    pestaña Red del navegador en realonline.com.py).
 12. **Combustible de escritorio (`app/(app)/combustible/escritorio.tsx`)**:
     mismo corte por user-agent. Vehículos arriba como tarjetas (último
     rendimiento y última carga) y el elegido (`?vehiculo=<id>`; sin
